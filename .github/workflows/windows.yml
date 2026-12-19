@@ -1,0 +1,44 @@
+name: Windows x64
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref_type != 'tag' || github.event_name != 'push'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: .\build.cmd
+      - run: .\tools\package.ps1
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: .\build.cmd
+      - name: Check versions and package release
+        run: .\tools\package.ps1 -Tag $env:GITHUB_REF_NAME
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $base = "dist/$tag"
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --prerelease --title "Luma 82 $tag | Windows x64" --notes-file "release-notes/$tag.md" "$base/Luma82.exe" "$base/Luma82-$version-windows-x64.zip" "$base/SHA256SUMS.txt"
